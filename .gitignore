@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+.idea/
+.vs/
+.DS_Store
+*.user
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
