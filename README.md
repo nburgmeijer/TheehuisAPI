@@ -1,6 +1,66 @@
-# Theehuis API
+# Theehuis API — Student Code
 
 Een kleine ASP.NET Core-API om te leren hoe je gebruikers en boekingen vanuit een Laravel-applicatie beheert. Het project gebruikt .NET 10, Dapper en SQLite.
+
+## Doel van deze branch
+
+De branch `student-code` is een referentie voor studenten. Gebruik de code en deze uitleg om te bekijken wat er van je eigen code wordt verwacht: een duidelijke opbouw, begrijpelijke namen, correcte requests en responses en controle op fouten. Zorg dat je kunt uitleggen wat je code doet en waarom je voor een bepaalde oplossing kiest.
+
+Dit is een oefenproject met bekende beperkingen. Gebruik de voorbeelden om de werking te begrijpen en lees ook de beperkingen onderaan. De opdracht van je docent bepaalt welke onderdelen je zelf moet opleveren.
+
+## Wat wordt er van je code verwacht?
+
+| Onderdeel | Wat laat je zien? | Waarom? |
+| --- | --- | --- |
+| Structuur | Geef modellen, controllers en configuratie een herkenbare plek. Houd methoden gericht op één taak. | Een ander moet je code kunnen volgen en aanpassen. |
+| Naamgeving | Gebruik namen die vertellen wat een klasse, methode of variabele voorstelt, zoals `CreateBooking` en `userId`. | De bedoeling moet uit de code blijken. |
+| API-gebruik | Kies de juiste HTTP-methode, route en JSON-velden. Controleer de status voordat je de response gebruikt. | Een mislukte actie mag niet als geslaagd worden getoond. |
+| Database | Gebruik parameters voor waarden in SQL, zoals `WHERE Id = @Id`. Leg relaties vast met ID's. | Invoer blijft gescheiden van SQL en gegevens worden niet onnodig gekopieerd. |
+| Foutafhandeling | Controleer of een gebruiker of boeking bestaat en handel een mislukte actie af. | Je applicatie moet ook bij fouten begrijpelijk reageren. |
+| Uitleg | Schrijf korte opmerkingen waar een keuze uitleg nodig heeft. Kun je de requestflow zelf uitleggen? | Je moet je oplossing kunnen onderbouwen. |
+
+Werk je aan de Laravel-applicatie? Laat dan zien dat je formulieren valideert, de API-URL via configuratie instelt en HTTP- en verbindingsfouten afhandelt. De voorbeelden verderop helpen je op weg; voeg de afhandeling toe die jouw applicatie nodig heeft.
+
+## Zo lees je de voorbeeldcode
+
+Volg één request van begin tot eind. Begin bijvoorbeeld bij het aanmaken van een boeking:
+
+1. Bekijk in [Program.cs](test_api_theehuis/Program.cs) hoe controllers en de databaseverbinding worden ingesteld.
+2. Lees in [Booking.cs](test_api_theehuis/Models/Booking.cs) welke gegevens een boeking bevat.
+3. Volg `CreateBooking` in [BookingController.cs](test_api_theehuis/Controllers/BookingController.cs): gebruiker controleren, boeking opslaan, koppeling toevoegen en een response teruggeven.
+4. Zoek de bijbehorende tabellen en sleutels op in [database.sql](test_api_theehuis/database.sql).
+5. Vergelijk de response met het Laravel-voorbeeld in deze README. Wat gebeurt er bij succes en wat bij een fout?
+
+Bekijk daarna [UserController.cs](test_api_theehuis/Controllers/UserController.cs) en [User.cs](test_api_theehuis/Models/User.cs). Vergelijk het aanmaken, ophalen, bijwerken en verwijderen van een gebruiker met dezelfde acties voor een boeking.
+
+## Controleer je eigen werk
+
+- [ ] Ik kan uitleggen hoe een request van mijn applicatie via de API bij de database komt en hoe de response teruggaat.
+- [ ] Mijn namen en bestandsindeling maken duidelijk waar iedere taak thuishoort.
+- [ ] Ik gebruik de juiste HTTP-methoden en stuur de vereiste gegevens mee.
+- [ ] Ik gebruik het teruggegeven ID bij vervolgrequests en neem geen vaste gebruikers-ID's over uit de voorbeelden.
+- [ ] Ik controleer de HTTP-status en lees alleen JSON uit wanneer de response een JSON-body heeft.
+- [ ] Mijn applicatie toont een passende melding als een item ontbreekt of een request mislukt.
+- [ ] Ik valideer formulierinvoer, waaronder verplichte velden, e-mail, datumvolgorde en een positieve capaciteit.
+- [ ] Ik kan de koppeltabel `BookingUsers` uitleggen en benoemen wat er gebeurt bij verwijderen.
+- [ ] Ik heb zowel succesvolle acties als foutgevallen gecontroleerd en kan het resultaat laten zien.
+
+### Probeer deze situaties
+
+Gebruik lokale oefengegevens. Noteer per actie de verstuurde gegevens, de HTTP-status, de responsebody en wat je applicatie aan de gebruiker toont.
+
+| Situatie | Wat controleer je? |
+| --- | --- |
+| Maak een gebruiker aan en daarna een boeking met het ontvangen gebruikers-ID. | Beide acties geven `201`; de boeking is vervolgens op te halen en aan de gebruiker gekoppeld. |
+| Vraag een gebruiker of boeking op met een ID dat niet bestaat. | De API geeft `404`; je applicatie toont een begrijpelijke melding. |
+| Maak een boeking met een gebruikers-ID dat niet bestaat. | De API geeft `404`; je applicatie meldt geen geslaagde boeking. |
+| Werk een bestaande boeking bij en haal deze opnieuw op. | De update geeft `204` zonder body; de opgehaalde gegevens bevatten je wijziging. |
+| Verwijder een boeking en vraag deze opnieuw op. | Verwijderen geeft `200` met `success: true`; opnieuw ophalen geeft `404`. |
+| Probeer een formulier met ongeldige invoer en probeer een request terwijl de API uitstaat. | Je applicatie vangt validatie- en verbindingsproblemen op en geeft een passende melding. |
+
+Let bij het beoordelen van de voorbeeldcode op de beperkingen onderaan: de API valideert niet alle bedrijfsregels en meerdere databasebewerkingen kunnen gedeeltelijk slagen. Kun je uitleggen wat dat betekent voor jouw applicatie?
+
+Hieronder vind je de startinstructies, het databaseontwerp en de API- en Laravel-voorbeelden die je bij deze controle kunt gebruiken.
 
 ## Lokaal starten
 
