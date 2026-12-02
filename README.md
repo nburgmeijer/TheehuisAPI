@@ -7,15 +7,148 @@ Een kleine ASP.NET Core-API om te leren hoe je gebruikers en boekingen vanuit ee
 Installeer de .NET 10 SDK en voer vanuit de hoofdmap van het project de volgende opdrachten uit:
 
 ```sh
+export Authentication__BearerToken="$(openssl rand -hex 32)"
 dotnet restore test_api_theehuis.sln
 dotnet run --project test_api_theehuis --launch-profile http
 ```
 
-De basis-URL is `http://localhost:5013`. In de Development-omgeving vind je interactieve documentatie op `http://localhost:5013/api/scalar/` en het OpenAPI-document op `/openapi/v1.json`.
+De basis-URL is `http://localhost:5013`. Je vindt interactieve documentatie op `http://localhost:5013/api/scalar/` en het OpenAPI-document op `/openapi/v1.json`.
 
 Bij het opstarten maakt de API de SQLite-tabellen aan en voegt deze een beheerder en een demogebruiker toe als hun e-mailadressen nog niet bestaan. De standaarddatabase is `test_api_theehuis/theehuis.db`. Je kunt de locatie aanpassen via `ConnectionStrings:DefaultConnection`.
 
-Er is momenteel geen inlogendpoint en authenticatie is niet vereist. Het veld `role` wordt opgeslagen, maar bepaalt geen toegangsrechten.
+GET-endpoints zijn zonder token bereikbaar. POST-, PUT- en DELETE-endpoints vereisen één gedeeld testtoken in de header `Authorization: Bearer <token>`. Stel dit bij het starten in via `Authentication__BearerToken`; zonder token start de API niet. Bewaar het gegenereerde token voor je clients en gebruik hetzelfde token bij een volgende start. Er is geen inlogendpoint, verloopdatum of toegang per gebruiker. Het veld `role` wordt opgeslagen, maar bepaalt geen toegangsrechten.
+
+Bijvoorbeeld:
+
+```sh
+curl http://localhost:5013/api/users
+```
+
+In Scalar kun je GET-aanroepen zonder token uitvoeren. Voor POST, PUT en DELETE kies je de Bearer-authenticatie en plak je alleen het token, zonder `Bearer ` ervoor. Scalar en het OpenAPI-document zijn ook in Production zonder token bereikbaar. Het token wordt niet vooraf ingevuld of in het OpenAPI-document opgenomen. Zie ook de [Scalar-documentatie](https://scalar.com/products/api-references/integrations/aspnetcore/integration).
+
+Gebruik HTTPS voor toegang buiten localhost. De API controleert het token zelf; een authenticatieregel in NGINX is niet nodig. Een reverse proxy kan wel HTTPS en routering naar de container verzorgen.
+
+## Testen met Docker
+
+De [Dockerfile](Dockerfile) bouwt de API met de .NET 10 SDK en gebruikt een kleinere ASP.NET-runtime om deze uit te voeren. De container draait als niet-rootgebruiker. Bestaande lokale databases en buildbestanden worden niet naar de image gekopieerd.
+
+### Op de Mac (Apple Silicon / ARM64)
+
+Start vanuit de hoofdmap met Docker Desktop actief:
+
+```sh
+# Eenmalig: maak een lokaal bestand met een willekeurig token.
+(umask 077; printf 'THEEHUIS_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env)
+docker compose up --build -d
+docker compose logs -f api
+```
+
+Compose leest `THEEHUIS_API_TOKEN` uit `.env` en geeft dit als `Authentication__BearerToken` aan de container door. `.env` staat buiten Git en wordt niet naar de image gekopieerd. Maak het bestand alleen bij de eerste start; opnieuw genereren verandert het token.
+
+De API is bereikbaar op `http://localhost:5013/api/users` en Scalar op `http://localhost:5013/api/scalar/`. De lokale Compose-configuratie gebruikt `linux/arm64`, image `theehuisapi:test-arm64` en de Development-omgeving. De poort is alleen aan localhost gekoppeld. Stop eventueel eerst de API in Rider als poort 5013 al bezet is.
+
+SQLite staat in `/data/theehuis.db` in het volume `theehuis-data` (Compose voegt de projectnaam toe). `docker compose down` behoudt deze gegevens. Met `docker compose down --volumes` verwijder je ook de testdatabase; bij de volgende start worden de tabellen en demogebruikers opnieuw aangemaakt.
+
+### Voor de deploymentserver (x86-64 / AMD64)
+
+Bouw op de Mac expliciet voor de serverarchitectuur:
+
+```sh
+docker buildx build --platform linux/amd64 --pull --load -t theehuisapi:test-amd64 .
+```
+
+De SDK draait tijdens het bouwen op de architectuur van de Mac. `TARGETARCH` zorgt dat onder meer de native SQLite-bibliotheek voor de doelarchitectuur wordt gepubliceerd. Docker haalt de bijbehorende AMD64-runtime-image op. Gebruik op de x86-64-server de AMD64-image; de ARM64-image is voor de Mac.
+
+Om de AMD64-image ook op de Mac te testen, stop je eerst de ARM64-container en start je onder emulatie:
+
+```sh
+docker compose down
+THEEHUIS_ARCH=amd64 docker compose up -d --no-build
+```
+
+Dezelfde database blijft daarbij beschikbaar. De image zelf gebruikt standaard Production. Compose gebruikt voor de lokale test Development. Scalar is in beide omgevingen bereikbaar. Het gedeelde Bearer-token is in beide omgevingen verplicht. Cloudflare-configuratie wordt hiermee niet toegevoegd.
+
+### Pullen vanuit Docker Hub
+
+De private repository is `nburgmeijer/theehuisapi`. De tags `test` en `test-20261202` bevatten zowel `linux/arm64` als `linux/amd64`. Docker kiest bij het pullen automatisch de architectuur van de machine. `test` is bedoeld voor de huidige testversie; gebruik de datumtag om deze versie terug te vinden.
+
+Voer de volgende stappen uit op de deploymentserver:
+
+1. Kopieer [compose.deploy.yaml](compose.deploy.yaml) naar een map op de server en open die map in de terminal.
+
+2. Genereer een willekeurig API-token:
+
+   ```sh
+   openssl rand -hex 32
+   ```
+
+   Kopieer de volledige uitvoer: dit is het token dat je clients straks gebruiken.
+
+3. Maak in dezelfde map als `compose.deploy.yaml` een bestand met de naam `.env`, of open het bestaande bestand:
+
+   ```sh
+   nano .env
+   ```
+
+   Voeg de volgende regel toe en vervang de voorbeeldwaarde door het gegenereerde token. Bestaat deze instelling al, vervang dan alleen de waarde en behoud de andere instellingen in het bestand.
+
+   ```dotenv
+   THEEHUIS_API_TOKEN=plak-hier-het-gegenereerde-token
+   ```
+
+   Zet alleen het token achter het gelijkteken, zonder `Bearer ` ervoor. Sla het bestand op en beperk de leesrechten:
+
+   ```sh
+   chmod 600 .env
+   ```
+
+   Compose leest deze instelling en geeft het token als `Authentication__BearerToken` door aan de API-container. Bewaar dit bestand op de server en gebruik bij volgende deployments hetzelfde token.
+
+4. Log in bij Docker Hub en start de API. Gebruik een Docker Hub-account dat leesrechten heeft op de repository, bij voorkeur met een Docker Hub-token met alleen leesrechten. Dit is een ander token dan het API-token uit `.env`.
+
+   ```sh
+   docker login
+   docker compose -f compose.deploy.yaml pull
+   docker compose -f compose.deploy.yaml up -d
+   docker compose -f compose.deploy.yaml logs -f api
+   ```
+
+De tags `test` en `test-20261202` bevatten de tokencontrole: GET is openbaar; POST, PUT en DELETE vereisen het ingestelde Bearer-token. Oudere images bevatten deze wijziging niet. Gebruik `THEEHUIS_IMAGE` om een specifieke image te kiezen.
+
+Het token wordt pas bij het starten ingesteld en zit niet in de image. Je kunt ook `THEEHUIS_API_TOKEN` via de deploymentomgeving instellen in plaats van `.env`. Om het token te wijzigen, pas je de waarde aan en voer je `docker compose -f compose.deploy.yaml up -d --force-recreate` uit; opnieuw bouwen is niet nodig. Clients moeten daarna het nieuwe token gebruiken.
+
+Dit bestand werkt zelfstandig, zonder broncode of lokale build, en gebruikt expliciet `linux/amd64`. De container herstart automatisch, tenzij je deze zelf stopt. De API is op de server bereikbaar via `http://127.0.0.1:5013/api/users`; voor toegang van buitenaf gebruik je een reverse proxy of tunnel naar deze poort.
+
+Deze configuratie gebruikt Production. Scalar is bereikbaar via `/api/scalar/` en het OpenAPI-document via `/openapi/v1.json`, ook achter de reverse proxy op je eigen domein. GET-aanroepen kun je daar zonder token testen; voor POST, PUT en DELETE voer je het Bearer-token in Scalar in. SQLite blijft bewaard in het volume `theehuis-data`, ook na `docker compose -f compose.deploy.yaml down`. Dit is dezelfde volumenaam als in de eerdere `docker run`-opdracht; stop en verwijder een eventuele oude `theehuis-api`-container voordat je Compose start, zodat poort 5013 vrijkomt.
+
+Voor een andere imagetag stel je `THEEHUIS_IMAGE` in, bijvoorbeeld `THEEHUIS_IMAGE=nburgmeijer/theehuisapi:test-20261202 docker compose -f compose.deploy.yaml up -d`. Een nieuwe versie van de standaardtag ophalen en starten kan met opnieuw `pull` en `up -d` zoals hierboven.
+
+Een nieuwe testversie publiceren vanaf de Mac:
+
+```sh
+docker buildx build --platform linux/arm64,linux/amd64 --pull --push \
+  -t nburgmeijer/theehuisapi:test \
+  -t nburgmeijer/theehuisapi:test-YYYYMMDD .
+```
+
+### Overzetten zonder containerregistry
+
+```sh
+docker save -o /tmp/theehuisapi-amd64.tar theehuisapi:test-amd64
+```
+
+Kopieer dit bestand naar de server en voer daar uit:
+
+```sh
+docker load -i theehuisapi-amd64.tar
+export THEEHUIS_API_TOKEN="$(openssl rand -hex 32)"
+docker volume create theehuis-data
+docker run -d --name theehuis-api --platform linux/amd64 \
+  -e Authentication__BearerToken="$THEEHUIS_API_TOKEN" \
+  -p 127.0.0.1:5013:8080 \
+  -v theehuis-data:/data \
+  theehuisapi:test-amd64
+```
 
 ## Databaseontwerp
 
@@ -73,7 +206,7 @@ De tabeldefinities staan in [database.sql](test_api_theehuis/database.sql). Alle
 
 ## Basisprincipes van requests en responses
 
-Stuur de header `Accept: application/json` mee. Voeg bij POST- en PUT-requests ook `Content-Type: application/json` en een JSON-body toe. Veldnamen in de voorbeelden gebruiken camelCase. Datums zijn tekenreeksen in ISO 8601-formaat, booleans zijn `true` of `false` en ID's zijn getallen.
+Stuur de header `Accept: application/json` mee. Voeg bij POST, PUT en DELETE ook `Authorization: Bearer <token>` toe; GET vereist geen token. Voeg bij POST- en PUT-requests ook `Content-Type: application/json` en een JSON-body toe. Veldnamen in de voorbeelden gebruiken camelCase. Datums zijn tekenreeksen in ISO 8601-formaat, booleans zijn `true` of `false` en ID's zijn getallen.
 
 | Status | Betekenis | Responsebody |
 | --- | --- | --- |
@@ -81,6 +214,7 @@ Stuur de header `Accept: application/json` mee. Voeg bij POST- en PUT-requests o
 | `201 Created` | Gebruiker of boeking aangemaakt | `{"id":123}` en een `Location`-header voor het nieuwe item |
 | `204 No Content` | Bijwerken gelukt | Leeg; probeer geen JSON uit te lezen |
 | `400 Bad Request` | Request kon niet worden omgezet of voldeed niet aan de frameworkvalidatie | Meestal een JSON-foutresponse |
+| `401 Unauthorized` | Bearer-token ontbreekt of is ongeldig | Leeg; `WWW-Authenticate: Bearer` |
 | `404 Not Found` | Item of opgegeven gebruiker bestaat niet | Foutmelding verschilt per endpoint |
 | `500 Internal Server Error` | Server- of databasebewerking mislukt | Inhoud kan verschillen, vooral in Development |
 
@@ -111,6 +245,7 @@ Een lege lijst is `[]`. Als bij een relatie-endpoint de gebruiker of boeking uit
 
 ```http
 POST /api/users
+Authorization: Bearer <token>
 Content-Type: application/json
 Accept: application/json
 
@@ -184,10 +319,11 @@ Deze schrijfbewerkingen worden na elkaar uitgevoerd, zonder transacties. De gebr
 
 ## De API gebruiken vanuit Laravel
 
-Stel de API-URL in via het `.env`-bestand van Laravel:
+Stel de API-URL en het gedeelde token in via het `.env`-bestand van Laravel:
 
 ```dotenv
 THEEHUIS_API_URL=http://localhost:5013
+THEEHUIS_API_TOKEN=het-token-van-de-deployment
 ```
 
 Voeg een instelling toe aan `config/services.php`:
@@ -195,6 +331,7 @@ Voeg een instelling toe aan `config/services.php`:
 ```php
  'theehuis' => [
      'url' => env('THEEHUIS_API_URL', 'http://localhost:5013'),
+     'token' => env('THEEHUIS_API_TOKEN'),
  ],
 ```
 
@@ -205,7 +342,9 @@ De volgende voorbeelden kun je in een Laravel-controller of -service plaatsen. L
 ```php
 use Illuminate\Support\Facades\Http;
 
-$api = Http::baseUrl(config('services.theehuis.url'))->acceptJson();
+$api = Http::baseUrl(config('services.theehuis.url'))
+    ->withToken(config('services.theehuis.token'))
+    ->acceptJson();
 
 $userResponse = $api->post('/api/users', [
     'firstName' => 'Sam',

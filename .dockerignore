@@ -1,0 +1,16 @@
+.git
+.github
+.idea
+.vs
+**/bin
+**/obj
+**/.DS_Store
+**/*.user
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/*.sqlite
+**/*.sqlite-shm
+**/*.sqlite-wal
+**/.env
+**/.env.*

@@ -1,0 +1,18 @@
+# Local testing defaults to Apple Silicon. Use THEEHUIS_ARCH=amd64 for x86-64.
+services:
+  api:
+    image: theehuisapi:test-${THEEHUIS_ARCH:-arm64}
+    platform: linux/${THEEHUIS_ARCH:-arm64}
+    build:
+      context: .
+      pull: true
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Authentication__BearerToken: ${THEEHUIS_API_TOKEN:?Set THEEHUIS_API_TOKEN in .env or your environment}
+    ports:
+      - "127.0.0.1:5013:8080"
+    volumes:
+      - theehuis-data:/data
+
+volumes:
+  theehuis-data:

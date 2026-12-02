@@ -1,4 +1,5 @@
 using Dapper;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using test_api_theehuis.Models;
@@ -21,6 +22,7 @@ public class UserController : ControllerBase
 
     /// <summary>Haalt alle gebruikers op.</summary>
     /// <response code="200">Retourneert de lijst met gebruikers.</response>
+    [AllowAnonymous]
     [HttpGet]
     public ActionResult<IEnumerable<User>> GetAllUsers()
     {
@@ -37,6 +39,7 @@ public class UserController : ControllerBase
     /// <param name="id">Het ID van de gebruiker.</param>
     /// <response code="200">Retourneert de gevonden gebruiker.</response>
     /// <response code="404">Er bestaat geen gebruiker met dit ID.</response>
+    [AllowAnonymous]
     [HttpGet("{id:int}")]
     public ActionResult<User> GetUserById(int id)
     {
@@ -57,6 +60,7 @@ public class UserController : ControllerBase
     /// <param name="id">Het ID van de gebruiker.</param>
     /// <response code="200">Retourneert de boekingen van de gebruiker.</response>
     /// <response code="404">Er bestaat geen gebruiker met dit ID.</response>
+    [AllowAnonymous]
     [HttpGet("{id:int}/bookings")]
     public ActionResult<IEnumerable<Booking>> GetUserBookings(int id)
     {

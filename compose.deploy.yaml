@@ -1,0 +1,18 @@
+services:
+  api:
+    image: ${THEEHUIS_IMAGE:-nburgmeijer/theehuisapi:test}
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Authentication__BearerToken: ${THEEHUIS_API_TOKEN:?Set THEEHUIS_API_TOKEN in .env or your environment}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__DefaultConnection: "Data Source=/data/theehuis.db"
+    ports:
+      - "127.0.0.1:5013:8080"
+    volumes:
+      - theehuis-data:/data
+
+volumes:
+  theehuis-data:
+    name: theehuis-data

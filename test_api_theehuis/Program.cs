@@ -1,11 +1,23 @@
 using Dapper;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Data.Sqlite;
+using Microsoft.OpenApi;
 using Scalar.AspNetCore;
+using test_api_theehuis.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (string.IsNullOrWhiteSpace(builder.Configuration["Authentication:BearerToken"]))
+{
+    throw new InvalidOperationException("Set Authentication__BearerToken before starting the API.");
+}
+
 // Add services to the container.
 builder.Services.AddControllers();
+builder.Services.AddAuthentication("Bearer")
+    .AddScheme<AuthenticationSchemeOptions, StaticBearerAuthenticationHandler>("Bearer", _ => { });
+builder.Services.AddAuthorization();
 var connectionString = new SqliteConnectionStringBuilder(
     builder.Configuration.GetConnectionString("DefaultConnection")
     ?? $"Data Source={Path.Combine(builder.Environment.ContentRootPath, "theehuis.db")}")
@@ -14,22 +26,41 @@ var connectionString = new SqliteConnectionStringBuilder(
 }.ToString();
 builder.Services.AddScoped<SqliteConnection>(_ => new SqliteConnection(connectionString));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddDocumentTransformer((document, context, cancellationToken) =>
+{
+    document.Components ??= new OpenApiComponents();
+    document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+    document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        Description = "Shared test token, configured when deploying the API."
+    };
+    document.Security = [new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+    }];
+    return Task.CompletedTask;
+}).AddOperationTransformer((operation, context, cancellationToken) =>
+{
+    if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any())
+        operation.Security = [];
+
+    return Task.CompletedTask;
+}));
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-    app.MapScalarApiReference("/api/scalar/");
-}
+// Keep the interactive documentation available on the deployed test API.
+app.MapOpenApi();
+app.MapScalarApiReference("/api/scalar/");
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapControllers();
+app.MapControllers().RequireAuthorization();
 
 DatabaseCreationAndSeeding();
 
