@@ -75,7 +75,26 @@ De basis-URL is `http://localhost:5013`. In de Development-omgeving vind je inte
 
 Bij het opstarten maakt de API de SQLite-tabellen aan en voegt deze een beheerder en een demogebruiker toe als hun e-mailadressen nog niet bestaan. De standaarddatabase is `test_api_theehuis/theehuis.db`. Je kunt de locatie aanpassen via `ConnectionStrings:DefaultConnection`.
 
-Er is momenteel geen inlogendpoint en authenticatie is niet vereist. Het veld `role` wordt opgeslagen, maar bepaalt geen toegangsrechten.
+De lokale API-code op deze branch vereist geen authenticatie. De gedeployde test-API gebruikt wel een Bearer-token, zoals hieronder uitgelegd. Er is geen inlogendpoint. Het veld `role` wordt opgeslagen, maar bepaalt geen toegangsrechten.
+
+## De gedeployde API gebruiken voor je Laravel-project
+
+Gebruik voor het testen van je Laravel-project de basis-URL `https://theehuis-api-1.webdeployment.nl`. Je hoeft hiervoor de C#-API niet zelf te starten of aan te passen.
+
+- **GET**: gegevens ophalen kan zonder token.
+- **POST, PUT en DELETE**: stuur het gedeelde Bearer-token mee dat je van je docent krijgt.
+
+Zet het token voor deze oefening gewoon als tekst in je Laravel-code. Vervang `PLAK_HIER_HET_TOKEN_VAN_JE_DOCENT` in de voorbeelden door dat token. Het token hoeft voor deze oefening niet in `.env`.
+
+De header voor een schrijfrequest ziet er zo uit:
+
+```http
+Authorization: Bearer PLAK_HIER_HET_TOKEN_VAN_JE_DOCENT
+```
+
+Het token hoort in de header, niet in de JSON-body of de URL. Een ontbrekend of verkeerd token geeft `401 Unauthorized`. Het is een gedeeld token voor de test-API; je vraagt het niet aan door een gebruiker aan te maken of in te loggen.
+
+Wil je een request eerst uitproberen? Open [Scalar](https://theehuis-api-1.webdeployment.nl/api/scalar/), kies een endpoint en vul bij de Bearer-authenticatie het token in zonder het woord `Bearer`. Voer daarna het request uit. Gebruik vervolgens hetzelfde token in je Laravel-project; de invoer in Scalar stelt het token niet voor Laravel in.
 
 ## Databaseontwerp
 
@@ -135,12 +154,15 @@ De tabeldefinities staan in [database.sql](test_api_theehuis/database.sql). Alle
 
 Stuur de header `Accept: application/json` mee. Voeg bij POST- en PUT-requests ook `Content-Type: application/json` en een JSON-body toe. Veldnamen in de voorbeelden gebruiken camelCase. Datums zijn tekenreeksen in ISO 8601-formaat, booleans zijn `true` of `false` en ID's zijn getallen.
 
+Bij de gedeployde test-API stuur je voor POST, PUT en DELETE ook de header `Authorization: Bearer <token>` mee. GET-requests hebben geen token nodig.
+
 | Status | Betekenis | Responsebody |
 | --- | --- | --- |
 | `200 OK` | Ophalen of verwijderen gelukt | JSON-object of array; verwijderen retourneert `{"success":true}` |
 | `201 Created` | Gebruiker of boeking aangemaakt | `{"id":123}` en een `Location`-header voor het nieuwe item |
 | `204 No Content` | Bijwerken gelukt | Leeg; probeer geen JSON uit te lezen |
 | `400 Bad Request` | Request kon niet worden omgezet of voldeed niet aan de frameworkvalidatie | Meestal een JSON-foutresponse |
+| `401 Unauthorized` | Bearer-token ontbreekt of is onjuist bij een schrijfrequest naar de gedeployde test-API | Leeg; controleer de Authorization-header |
 | `404 Not Found` | Item of opgegeven gebruiker bestaat niet | Foutmelding verschilt per endpoint |
 | `500 Internal Server Error` | Server- of databasebewerking mislukt | Inhoud kan verschillen, vooral in Development |
 
@@ -171,6 +193,7 @@ Een lege lijst is `[]`. Als bij een relatie-endpoint de gebruiker of boeking uit
 
 ```http
 POST /api/users
+Authorization: Bearer PLAK_HIER_HET_TOKEN_VAN_JE_DOCENT
 Content-Type: application/json
 Accept: application/json
 
@@ -209,6 +232,7 @@ Maak eerst een gebruiker aan of selecteer een bestaande gebruiker. Gebruik vervo
 
 ```http
 POST /api/bookings
+Authorization: Bearer PLAK_HIER_HET_TOKEN_VAN_JE_DOCENT
 Content-Type: application/json
 Accept: application/json
 
@@ -244,10 +268,10 @@ Deze schrijfbewerkingen worden na elkaar uitgevoerd, zonder transacties. De gebr
 
 ## De API gebruiken vanuit Laravel
 
-Stel de API-URL in via het `.env`-bestand van Laravel:
+Stel voor het testen van je Laravel-project de API-URL in via het `.env`-bestand van Laravel:
 
 ```dotenv
-THEEHUIS_API_URL=http://localhost:5013
+THEEHUIS_API_URL=https://theehuis-api-1.webdeployment.nl
 ```
 
 Voeg een instelling toe aan `config/services.php`:
@@ -258,14 +282,19 @@ Voeg een instelling toe aan `config/services.php`:
  ],
 ```
 
-De volgende voorbeelden kun je in een Laravel-controller of -service plaatsen. Laravel verstuurt arrays bij POST- en PUT-requests standaard als JSON. Met `acceptJson()` vraag je om JSON-responses.
+De volgende voorbeelden kun je in een Laravel-controller of -service plaatsen. Laravel verstuurt arrays bij POST- en PUT-requests standaard als JSON. Met `acceptJson()` vraag je om JSON-responses. Met [`withToken($token)`](https://laravel.com/php/docs/12.x/http-client#bearer-tokens) voegt Laravel de header `Authorization: Bearer ...` toe. Geef aan `withToken()` alleen het token door, zonder het woord `Bearer`.
 
 ### Een gebruiker en daarna een boeking aanmaken
 
 ```php
 use Illuminate\Support\Facades\Http;
 
-$api = Http::baseUrl(config('services.theehuis.url'))->acceptJson();
+// Plak hier het token dat je van je docent hebt gekregen.
+$token = 'PLAK_HIER_HET_TOKEN_VAN_JE_DOCENT';
+
+$api = Http::baseUrl(config('services.theehuis.url'))
+    ->acceptJson()
+    ->withToken($token);
 
 $userResponse = $api->post('/api/users', [
     'firstName' => 'Sam',
@@ -297,6 +326,8 @@ $bookingId = $bookingResponse->json('id');
 ```
 
 Als het aanmaken van de boeking mislukt, blijft de gebruiker uit het eerdere request opgeslagen. Handel HTTP-excepties af in je applicatie om een passende melding te tonen. Verbindingsfouten veroorzaken ook excepties.
+
+Gebruik dezelfde `$api` in de voorbeelden hieronder. Het token gaat dan ook mee bij bijwerken en verwijderen. Bij GET mag het meegestuurd worden, maar is het niet verplicht. Krijg je `401`? Controleer of je de voorbeeldtekst hebt vervangen door het token van je docent en of `withToken($token)` in je code staat. Test ook een schrijfrequest zonder token: dit hoort `401` te geven.
 
 ### Gebruikers en boekingen ophalen
 
@@ -350,4 +381,4 @@ Bij het verwijderen van een boeking worden ook de gebruikerskoppelingen verwijde
 - `/api/users/{id}/bookings` selecteert momenteel geen `UserId` in de SQL-query, waardoor elke teruggegeven boeking `userId: 0` bevat. Gebruik bij dit endpoint het gebruikers-ID uit het request als context.
 - De lijst- en detailresponses van boekingen bevatten één gekoppeld gebruikers-ID. Een boeking zonder resterende gebruikerskoppeling kan `userId: 0` teruggeven; gebruik `/api/bookings/{id}/users` om de daadwerkelijk gekoppelde gebruikers op te halen.
 - Ook boekingsupdates gebruiken afzonderlijke schrijfbewerkingen zonder transactie. Een fout kan daardoor een gedeeltelijk bijgewerkte boeking achterlaten.
-- De voorbeelden gaan ervan uit dat Laravel en de API op dezelfde host draaien. In een container verwijst `localhost` naar die container; stel een basis-URL in die bereikbaar is vanaf de Laravel-server. HTTP-requests vanuit de Laravel-server vereisen geen CORS-configuratie voor de browser.
+- De Laravel-voorbeelden gebruiken de gedeployde test-API. Gebruik je de API lokaal, stel dan een basis-URL in die bereikbaar is vanaf de Laravel-server. In een container verwijst `localhost` naar die container. HTTP-requests vanuit de Laravel-server vereisen geen CORS-configuratie voor de browser.
