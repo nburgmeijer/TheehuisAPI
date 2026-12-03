@@ -15,6 +15,8 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Authentication:BearerToken"
 
 // Add services to the container.
 builder.Services.AddControllers();
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+    policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddAuthentication("Bearer")
     .AddScheme<AuthenticationSchemeOptions, StaticBearerAuthenticationHandler>("Bearer", _ => { });
 builder.Services.AddAuthorization();
@@ -59,6 +61,7 @@ app.MapScalarApiReference("/api/scalar/");
 
 app.UseHttpsRedirection();
 
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 

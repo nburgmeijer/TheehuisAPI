@@ -30,6 +30,8 @@ Gebruik HTTPS voor toegang buiten localhost. De API controleert het token zelf; 
 
 Het OpenAPI-document gebruikt de relatieve server-URL `/`. Scalar gebruikt daardoor hetzelfde domein en protocol als de documentatiepagina, ook als de reverse proxy HTTPS doorstuurt naar HTTP in de container. Dit voorkomt HTTP-aanroepen vanuit de HTTPS-pagina.
 
+CORS staat alle origins, requestheaders en HTTP-methodes toe, zodat je de API vanuit elke browserapp kunt aanroepen. POST, PUT en DELETE vereisen daarbij nog steeds het gedeelde Bearer-token. OPTIONS-preflight-requests hebben geen token nodig.
+
 ## Testen met Docker
 
 De [Dockerfile](Dockerfile) bouwt de API met de .NET 10 SDK en gebruikt een kleinere ASP.NET-runtime om deze uit te voeren. De container draait als niet-rootgebruiker. Bestaande lokale databases en buildbestanden worden niet naar de image gekopieerd.
