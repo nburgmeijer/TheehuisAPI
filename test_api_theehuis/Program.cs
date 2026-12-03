@@ -28,6 +28,8 @@ builder.Services.AddScoped<SqliteConnection>(_ => new SqliteConnection(connectio
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer((document, context, cancellationToken) =>
 {
+    // Keep Scalar on the browser's origin when HTTPS terminates at the reverse proxy.
+    document.Servers = [new OpenApiServer { Url = "/" }];
     document.Components ??= new OpenApiComponents();
     document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
     document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme

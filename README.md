@@ -28,6 +28,8 @@ In Scalar kun je GET-aanroepen zonder token uitvoeren. Voor POST, PUT en DELETE 
 
 Gebruik HTTPS voor toegang buiten localhost. De API controleert het token zelf; een authenticatieregel in NGINX is niet nodig. Een reverse proxy kan wel HTTPS en routering naar de container verzorgen.
 
+Het OpenAPI-document gebruikt de relatieve server-URL `/`. Scalar gebruikt daardoor hetzelfde domein en protocol als de documentatiepagina, ook als de reverse proxy HTTPS doorstuurt naar HTTP in de container. Dit voorkomt HTTP-aanroepen vanuit de HTTPS-pagina.
+
 ## Testen met Docker
 
 De [Dockerfile](Dockerfile) bouwt de API met de .NET 10 SDK en gebruikt een kleinere ASP.NET-runtime om deze uit te voeren. De container draait als niet-rootgebruiker. Bestaande lokale databases en buildbestanden worden niet naar de image gekopieerd.
