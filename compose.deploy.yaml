@@ -1,6 +1,7 @@
 services:
   api:
     image: ${THEEHUIS_IMAGE:-nburgmeijer/theehuisapi:test}
+    pull_policy: always
     platform: linux/amd64
     restart: unless-stopped
     environment:
